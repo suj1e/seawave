@@ -1,7 +1,7 @@
 ---
-title: FreeRouting MCP 与 KiCad MCP 配置指南：让 AI 参与 PCB 自动布线
+title: KiCad MCP + FreeRouting MCP 指南：AI 读写 PCB、原理图与自动布线
 pubDatetime: 2026-12-18T15:00:00+08:00
-description: 梳理 FreeRouting 官方 MCP、KiCAD-MCP-Server 与 KiCad 的关系，给出本地/云端两条落地路线、DSN/SES 完整工作流，并记录本机 KiCad 10.0.9 + 本地 FreeRouting 2.6.0 的离线实测闭环与坑点。
+description: 厘清 KiCAD-MCP-Server（263 工具：PCB/原理图/器件/DRC/制造导出/查料）与 FreeRouting MCP（专精自动布线）的分工，给出本地/云端配置与 DSN/SES 工作流，并记录本机 KiCad 10.0.9 + FreeRouting 2.6.0 离线实测。
 tags:
   - MCP
   - KiCad
@@ -11,9 +11,13 @@ tags:
 draft: false
 ---
 
-让 AI Agent 参与 PCB 设计，最容易混淆的一点是：**FreeRouting、KiCad、MCP 是三件不同的事**。FreeRouting 负责自动布线，KiCad 是 EDA 工具，MCP Server 只是把它们的部分能力包装成 Agent 可调用的工具。
+如果只把 **KiCad MCP** 理解成“让 AI 自动布线”，会低估它。更准确的定位是：**KiCAD-MCP-Server 是操作 KiCad 的“大工具箱”，FreeRouting / FreeRouting MCP 是专精自动布线的“后端引擎”**，两者不是二选一。
 
-本文把目前能查到的 FreeRouting MCP、KiCad MCP 项目、安装配置和 DSN/SES 流程整理成一条可操作的路线。**核实说明**：内容基于 2026-12-18 的官方 GitHub 仓库、README/源码、npm 包信息，以及本机实际安装环境核实（KiCad 10.0.9 + KiCAD-MCP-Server v2.10.0 + 本地 FreeRouting 2.6.0，均免费/离线可用，不需要云端 API Key）；并已在临时目录用 KiCad 自带 demo 板跑通 **导出 DSN → 本地 FreeRouting 自动布线 → 导回 SES → KiCad DRC** 的最小闭环。云端公共 API 模式只做了资料核实，未申请 API Key 实测。版本迭代很快，动手前请以最新 Release 为准。
+- **KiCAD-MCP-Server**：与 KiCad 工程打交道，覆盖工程/PCB 文件管理、板框/层叠/器件布局、铜皮与手/自动布线、原理图读写与 ERC、设计规则与 DRC、制造文件导出、库管理、查料、导入等。官方 README 写 264 个工具，本机 v2.10.0 的 `docs/TOOL_INVENTORY.md` 与启动日志都是 **263 个、21 个分类**。
+- **FreeRouting / 官方 FreeRouting MCP**：只专注一件事——把 Specctra DSN 布局布成 SES 会话（GUI、CLI、HTTP API、MCP 或本地 jar 均可），不会读写 KiCad 原理图或工程，也不做 DRC/制造导出。
+- **集成关系**：KiCAD-MCP-Server 内置 4 个 Freerouting 工具（`check_freerouting`、`autoroute`、`export_dsn`、`import_ses`），把 FreeRouting 当成可选的自动布线后端；反过来，FreeRouting 官方 MCP 不能替代 KiCad MCP 的工程/原理图/DRC 能力。
+
+本文重点拆解最容易踩坑的“自动布线集成链路”和 DSN/SES 流程，但也会先讲清 KiCad MCP 的完整工具面，避免造成“只能布线”的误解。**核实说明**：内容基于 2026-12-18 的官方 GitHub 仓库、README/源码、npm 包信息，以及本机实际安装环境核实（KiCad 10.0.9 + KiCAD-MCP-Server v2.10.0 + 本地 FreeRouting 2.6.0，均免费/离线可用，不需要云端 API Key）；并已在临时目录用 KiCad 自带 demo 板跑通 **导出 DSN → 本地 FreeRouting 自动布线 → 导回 SES → KiCad DRC** 的最小闭环。其他 KiCad MCP 工具只核实到仓库/工具清单存在，未逐一实跑；云端公共 API 模式只做了资料核实，未申请 API Key 实测。版本迭代很快，动手前请以最新 Release 为准。
 
 ## 一、先厘清几个项目
 
@@ -27,11 +31,12 @@ draft: false
    ┌───────▼──────────────┐              ┌─────────▼─────────────┐
    │ KiCAD-MCP-Server     │              │ FreeRouting MCP       │
    │ (mixelpixx)          │              │ (官方 npm / 本地 jar) │
-   │ 读写 KiCad 工程      │              │ 提交 DSN / 取回 SES   │
+   │ 读写工程/原理图/PCB  │              │ 专精：DSN -> SES 布线 │
+   │ 布局/DRC/导出/查料   │              │ 不做工程/原理图/DRC   │
    └───────┬──────────────┘              └─────────┬─────────────┘
            │ pcbnew Python API / IPC               │ HTTP API 或本地进程
    ┌───────▼──────────────┐              ┌─────────▼─────────────┐
-   │ KiCad 9 / 10         │   DSN/SES    │ Freerouting 2.6.0     │
+   │ KiCad 10 (9/10)       │   DSN/SES    │ Freerouting 2.6.0     │
    │ 原理图 / PCB / DRC   │◄────────────►│ 自动布线引擎           │
    └──────────────────────┘              └───────────────────────┘
 ```
@@ -52,16 +57,34 @@ draft: false
   2. **本地 Java 自托管（离线）**：直接运行 `freerouting-2.6.0.jar`，开启 MCP stdio 模式，不传设计文件给云端，也不需要 API Key。需要 Java 25（或按官方说明匹配版本）。
 - 注意：它**只负责布线**，不能读写 KiCad 原理图、不能操作 KiCad 工程，也不包含 KiCad 的 DRC/ERC 工具。
 
-### 3. KiCAD-MCP-Server（社区 KiCad MCP）
+### 3. KiCAD-MCP-Server（社区 KiCad MCP，远不止自动布线）
 
 - 仓库：[mixelpixx/KiCAD-MCP-Server](https://github.com/mixelpixx/KiCAD-MCP-Server)，许可证 **MIT**，约 4.0k stars，最新 Release **v2.10.0**（2026-12-03），维护活跃。
 - 当前支持 **KiCad 9 / 10**；README 明确说明从 2027-01-01 起开发目标转向 KiCad 11（10.99 nightly），用 KiCad 8/9/10 的话建议固定当前 Release，不要盲目追 `main`。
-- 官方 README 写 **264 个工具**；本机 v2.10.0 启动日志实际显示注册 **263** 个（可能统计口径/平台差异），覆盖工程管理、原理图、PCB、元件/封装、布线、DRC/ERC、制造文件导出、JLCPCB/立创商城和 Digi-Key 查料、Freerouting 集成等。
-- 内置 Freerouting 集成（4 个工具）：
-  - `check_freerouting`：检查 Java/Docker/Podman、JAR 路径与所需 Java 版本。
-  - `autoroute`：一步完成「导出 DSN → 调用 Freerouting → 导入 SES → 保存」，支持 passes、超时、路由范围、规则透传。
-  - `export_dsn` / `import_ses`：手动导出 DSN、导入 SES，方便配合外部 Freerouting GUI 或云端 MCP。
-- 它通过 KiCad 自带的 Python `pcbnew`（SWIG，部分新能力尝试 IPC）工作，所以对 KiCad 安装路径和 Python 环境比较敏感；macOS 在官方文档中仍标为实验性支持。
+- 官方 README 写 **264 个工具**；本机 v2.10.0 的 `docs/TOOL_INVENTORY.md` 与启动日志实际显示 **263 个工具、21 个分类**（可能统计口径/平台差异）。
+
+#### 3.1 工具面核实（来自本机 v2.10.0 的 `docs/TOOL_INVENTORY.md` 与 README）
+
+| 能力域 | 已核实的工具/能力示例 |
+| --- | --- |
+| 工程与板文件 | `create_project`/`open_project`/`save_project`/`snapshot_project`、`open_board`/`reload_board`/`save_board`、`get_project_info` 等 |
+| PCB 板级 | 板子尺寸、板框（矩形/圆/多边形/圆角）、图层与叠层、安装孔、铜皮 zone、keepout、板级文本、`import_svg_logo`（丝印层 SVG）、2D 预览等 |
+| 器件与布局 | `place_component`/`move_component`/`rotate_component`、对齐、阵列、复制、`suggest_placement`、`hierarchical_place`、courtyard/placement clearance 检查等 |
+| 布线与铜皮 | `route_trace`、`route_pad_to_pad`、`route_differential_pair`、过孔、修改/查询走线、`refill_zones`、GND stitching vias、铜皮区域查询等 |
+| 原理图 | 放置/编辑器件与属性、连线与网络标签、无连接标记、ERC、网表、同步到 PCB、`backannotate_footprints`、层次图、批量操作、自动整理字段、SVG/PDF 导出等（README 的 Schematic 段落列出 46 项，含批量/层次/布局） |
+| 检查与制造导出 | 设计规则/DRC/净距检查、文件结构校验（`validate_schematic`/`validate_symbol_library`）、Gerber/钻孔/BOM/PDF/3D/位置文件等导出（README 列 27 项导出工具） |
+| 库、查料与导入 | 封装/符号库查询与管理、符号/封装创建器、JLCPCB/立创商城、Digi-Key、零件库、Eagle/厂商 PCB 文件导入、可选的 KiCad GUI 驱动等 |
+| Freerouting 自动布线 | `check_freerouting`、`autoroute`、`export_dsn`、`import_ses` 共 4 项 |
+
+> 说明：上表是核实到工具清单/文档中确实登记的能力，**本次没有逐一实跑**；本文实测只覆盖 DSN→FreeRouting→SES→DRC 这条自动布线闭环。
+
+#### 3.2 内置 Freerouting 集成（4 个工具）
+
+- `check_freerouting`：检查 Java/Docker/Podman、JAR 路径与所需 Java 版本。
+- `autoroute`：一步完成「导出 DSN → 调用 Freerouting → 导入 SES → 保存」，支持 passes、超时、路由范围、规则透传。
+- `export_dsn` / `import_ses`：手动导出 DSN、导入 SES，方便配合外部 Freerouting GUI 或云端 MCP。
+
+它通过 KiCad 自带的 Python `pcbnew`（SWIG，部分新能力尝试 IPC）工作，所以对 KiCad 安装路径和 Python 环境比较敏感；macOS 在官方文档中仍标为实验性支持。
 
 ### 4. 其他 KiCad MCP 项目（仅做资料核实，未实测）
 
@@ -336,6 +359,8 @@ timeout 设 300 秒，并把 SES 保存到同目录的 Board.ses。
 
 ## 五、完整工作流：从 KiCad 到 DSN/SES 再回 KiCad
 
+前面的工具面说明：KiCad MCP 的日常主力用途是操作工程、原理图、PCB、布局、DRC 和制造导出；**只有确实需要自动布通剩余网络时，才需要接入 FreeRouting**。下面三条路线都只涉及其中的布线环节，但可以嵌入到“建工程 → 原理图/ERC → 板框/布局 → 自动/手动布线 → DRC → 导出制造文件”的完整流程中。
+
 ### 路线 1：KiCAD-MCP-Server 内置 autoroute（一键，本地）
 
 在 Agent 会话里按下面顺序操作（工具名来自 KiCAD-MCP-Server v2.10.0）：
@@ -422,7 +447,9 @@ java -jar freerouting.jar -de Board.dsn -do Board.ses
 
 ## 七、结论：怎么选
 
-1. **想本地、隐私可控、功能完整**（推荐，且本机已实测走通底层流程）：`KiCAD-MCP-Server v2.10.0` + 本地 `FreeRouting 2.6.0`（Windows 安装版 `%LOCALAPPDATA%\freerouting\`，或 Docker/Java）。本地完全免费、离线、无 API Key：`freerouting` 直接走本地 MCP（32 tools），`kicad` 走 `node dist/index.js` + `KICAD_MCP_TOOLBOXES=core`（37 tools）；要用 KiCAD-MCP-Server 的内置 `autoroute` 记得设 `FREEROUTING_JAR` 指向本地 jar。本机已验证 `ExportSpecctraDSN` → 本地 jar 布线 → `ImportSpecctraSES` → `kicad-cli drc`（重填铜皮后 0 error），Agent 端到端工具调用尚未在本机实测。
+**先定定位**：**KiCAD-MCP-Server 是操作 KiCad 的主入口**（263 个工具覆盖原理图/PCB/布局/器件/DRC/制造导出/查料等，远不止布线）；**FreeRouting / 官方 FreeRouting MCP 是专精自动布线的可选后端**。日常做原理图、布局、DRC、出 Gerber 并不需要 FreeRouting；把自动布线接入 KiCad MCP 只是其中一种提效方式。
+
+1. **想本地、隐私可控、功能完整**（推荐，且本机已实测走通底层流程）：`KiCAD-MCP-Server v2.10.0`（263 工具）+ 本地 `FreeRouting 2.6.0`（Windows 安装版 `%LOCALAPPDATA%\freerouting\`，或 Docker/Java）。本地完全免费、离线、无 API Key：`freerouting` 直接走本地 MCP（32 tools），`kicad` 走 `node dist/index.js` + `KICAD_MCP_TOOLBOXES=core`（37 tools，其他工具按需开 toolbox）；要用 KiCAD-MCP-Server 的内置 `autoroute` 记得设 `FREEROUTING_JAR` 指向本地 jar。本机已验证 `ExportSpecctraDSN` → 本地 jar 布线 → `ImportSpecctraSES` → `kicad-cli drc`（重填铜皮后 0 error），Agent 端到端工具调用尚未在本机实测；其他非布线工具未逐一实跑。
 2. **想快速试用云端布线**：`@freerouting/freerouting-mcp-server` + 申请 API Key，用本机 KiCAD-MCP-Server 负责导出 DSN 和导回 SES；注意设计文件会上传，且有每周审核等待（本次未实测云端 API）。
 3. **完全不想装 Java、也不想传云端**：等/用官方 FreeRouting KiCad 插件（PCM 或 SNAPSHOT），走 IPC 直接布线；它不提供 MCP，但和 AI 无关时最省事（本次未在 PCM 实测）。
 4. 无论哪条路线，都先备份工程、设置好 KiCad 规则、把自动布线当作草稿，最后一定重填铜皮并跑 DRC 再人工审查；本机实测 Freerouting 返回 `0 violations` 时，KiCad DRC 仍查出 25 个与 GND 填充区相关的 clearance 错误，重填后才是 0 error。
