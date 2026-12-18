@@ -90,11 +90,16 @@ npm run preview   # 预览构建结果
 | AAAA | `@` | `2606:50c0:8002::153` |
 | AAAA | `@` | `2606:50c0:8003::153` |
 
-验证 DNS：
+> 域名当前 NS 为 `dns27.hichina.com` / `dns28.hichina.com`（阿里云·万网 DNS），请在该域名的 DNS 解析控制台添加以上记录。
+
+验证 DNS（任选其一）：
 
 ```bash
+dig +short A seawave.beer @8.8.8.8
+dig +short CNAME www.seawave.beer @8.8.8.8
+# 没有 dig 时：
 nslookup -type=A seawave.beer 8.8.8.8
 nslookup www.seawave.beer 8.8.8.8
 ```
 
-解析生效后，GitHub Pages 会自动签发 HTTPS 证书（通常几分钟到几小时）。
+解析生效后，GitHub Pages 会自动签发 HTTPS 证书（通常几分钟到几小时）。证书签发后在仓库 **Settings → Pages → Enforce HTTPS** 勾选即可（也可用 API：`gh api -X PUT repos/suj1e/seawave/pages -F https_enforced=true`）。
