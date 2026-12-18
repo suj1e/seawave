@@ -1,10 +1,9 @@
 ---
 title: 欢迎来到 Seawave
-published: 2026-12-18T10:50:00+08:00
+pubDatetime: 2026-12-18T10:50:00+08:00
 description: 第一篇文章，以及如何在这个站点新增文章。
 tags:
   - 公告
-category: 随笔
 draft: false
 ---
 
@@ -18,11 +17,11 @@ draft: false
    ```yaml
    ---
    title: 文章标题
-   published: 2026-12-20T10:00:00+08:00
-   description: 一句话摘要（可选）
+   pubDatetime: 2026-12-20T10:00:00+08:00
+   description: 一句话摘要
    tags:
      - 随笔
-   category: 随笔
+   featured: false
    draft: false
    ---
    ```
