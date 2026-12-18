@@ -1,6 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="9" fill="#0e6b87"/>
-  <path d="M5 18.5c2.4 0 2.4-2 4.8-2s2.4 2 4.8 2 2.4-2 4.8-2 2.4 2 4.8 2 2.4-2 4.8-2" stroke="#f6f4ef" stroke-width="2" stroke-linecap="round"/>
-  <path d="M5 23.5c2.4 0 2.4-2 4.8-2s2.4 2 4.8 2 2.4-2 4.8-2 2.4 2 4.8 2 2.4-2 4.8-2" stroke="#f6f4ef" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
-  <circle cx="22" cy="11" r="2.2" fill="#f6f4ef" opacity="0.85"/>
+  <style>
+    rect {
+      fill: #fdfdfd;
+    }
+    .wave {
+      stroke: #006cac;
+    }
+    .sun {
+      fill: #006cac;
+    }
+    @media (prefers-color-scheme: dark) {
+      rect {
+        fill: #212737;
+      }
+      .wave {
+        stroke: #ff6b01;
+      }
+      .sun {
+        fill: #ff6b01;
+      }
+    }
+  </style>
+  <rect width="32" height="32" rx="8" fill="#fdfdfd" />
+  <path class="wave" d="M5 18.5c2.4 0 2.4-2 4.8-2s2.4 2 4.8 2 2.4-2 4.8-2 2.4 2 4.8 2 2.4-2 4.8-2" stroke="#006cac" stroke-width="2.2" stroke-linecap="round" />
+  <path class="wave" d="M5 23.5c2.4 0 2.4-2 4.8-2s2.4 2 4.8 2 2.4-2 4.8-2 2.4 2 4.8 2 2.4-2 4.8-2" stroke="#006cac" stroke-width="2.2" stroke-linecap="round" opacity="0.55" />
+  <circle class="sun" cx="22" cy="11" r="2.2" fill="#006cac" opacity="0.85" />
 </svg>
