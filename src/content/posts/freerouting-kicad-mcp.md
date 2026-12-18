@@ -1,7 +1,7 @@
 ---
 title: FreeRouting MCP 与 KiCad MCP 配置指南：让 AI 参与 PCB 自动布线
 pubDatetime: 2026-12-18T15:00:00+08:00
-description: 梳理 FreeRouting 官方 MCP、KiCAD-MCP-Server 与 KiCad 的关系，给出本地/云端两条可落地的配置路线、DSN/SES 完整工作流，以及版本、许可、隐私和实测限制。
+description: 梳理 FreeRouting 官方 MCP、KiCAD-MCP-Server 与 KiCad 的关系，给出本地/云端两条落地路线、DSN/SES 完整工作流，并记录本机 KiCad 10.0.9 + 本地 FreeRouting 2.6.0 的离线实测闭环与坑点。
 tags:
   - MCP
   - KiCad
@@ -13,7 +13,7 @@ draft: false
 
 让 AI Agent 参与 PCB 设计，最容易混淆的一点是：**FreeRouting、KiCad、MCP 是三件不同的事**。FreeRouting 负责自动布线，KiCad 是 EDA 工具，MCP Server 只是把它们的部分能力包装成 Agent 可调用的工具。
 
-本文把目前能查到的 FreeRouting MCP、KiCad MCP 项目、安装配置和 DSN/SES 流程整理成一条可操作的路线。**核实说明**：内容基于 2026-12-18 的官方 GitHub 仓库、README/源码、npm 包信息与公开 API 状态核实；本机没有安装 KiCad，也没有公开 API Key，因此没有跑通完整整板布线，所有命令按官方文档整理，未实际执行部分会明确标注。版本迭代很快，动手前请以最新 Release 为准。
+本文把目前能查到的 FreeRouting MCP、KiCad MCP 项目、安装配置和 DSN/SES 流程整理成一条可操作的路线。**核实说明**：内容基于 2026-12-18 的官方 GitHub 仓库、README/源码、npm 包信息，以及本机实际安装环境核实（KiCad 10.0.9 + KiCAD-MCP-Server v2.10.0 + 本地 FreeRouting 2.6.0，均免费/离线可用，不需要云端 API Key）；并已在临时目录用 KiCad 自带 demo 板跑通 **导出 DSN → 本地 FreeRouting 自动布线 → 导回 SES → KiCad DRC** 的最小闭环。云端公共 API 模式只做了资料核实，未申请 API Key 实测。版本迭代很快，动手前请以最新 Release 为准。
 
 ## 一、先厘清几个项目
 
@@ -56,7 +56,7 @@ draft: false
 
 - 仓库：[mixelpixx/KiCAD-MCP-Server](https://github.com/mixelpixx/KiCAD-MCP-Server)，许可证 **MIT**，约 4.0k stars，最新 Release **v2.10.0**（2026-12-03），维护活跃。
 - 当前支持 **KiCad 9 / 10**；README 明确说明从 2027-01-01 起开发目标转向 KiCad 11（10.99 nightly），用 KiCad 8/9/10 的话建议固定当前 Release，不要盲目追 `main`。
-- 实测文档给出 **264 个工具**，覆盖工程管理、原理图、PCB、元件/封装、布线、DRC/ERC、制造文件导出、JLCPCB/立创商城和 Digi-Key 查料、Freerouting 集成等。
+- 官方 README 写 **264 个工具**；本机 v2.10.0 启动日志实际显示注册 **263** 个（可能统计口径/平台差异），覆盖工程管理、原理图、PCB、元件/封装、布线、DRC/ERC、制造文件导出、JLCPCB/立创商城和 Digi-Key 查料、Freerouting 集成等。
 - 内置 Freerouting 集成（4 个工具）：
   - `check_freerouting`：检查 Java/Docker/Podman、JAR 路径与所需 Java 版本。
   - `autoroute`：一步完成「导出 DSN → 调用 Freerouting → 导入 SES → 保存」，支持 passes、超时、路由范围、规则透传。
@@ -85,9 +85,17 @@ Freerouting 官方文档还给出了 **KiCad 9/10/11+ 插件**：在 KiCad 的 P
 
 下面按「本地隐私优先」和「云端快速上手」两条路线列出依赖，按自己选的路线准备即可。
 
+### 本地实测环境（2026-12-18，只读核实 + 临时目录演示，未安装新软件）
+
+- **KiCad 10.0.9**：`kicad-cli --version` 与 KiCad 自带 Python 的 `pcbnew.GetBuildVersion()` 均返回 `10.0.9`；位于安装目录 `...\KiCad\10.0\bin`。
+- **KiCAD-MCP-Server v2.10.0**（`stable` 分支，提交 `069e08b`）：通过 `node <安装目录>\KiCAD-MCP-Server\dist\index.js` 启动；配套 `.venv` 为 Python 3.11.18，`pcbnew` 10.0.9；启动日志出现 `Warm-up succeeded: pcbnew 10.0.9` 与 `Toolbox mode: 37 of 263 tools visible`（说明 `KICAD_MCP_TOOLBOXES=core` 生效）。
+- **FreeRouting 本地版 v2.6.0**（build-date 2026-11-25）：Windows 安装包形式，`%LOCALAPPDATA%\freerouting\freerouting.exe` 启动器 + `%LOCALAPPDATA%\freerouting\app\freerouting-executable.jar`（约 66MB），另有本地 runtime；**不需要 Freerouting API Key**。
+- **Java 27.0.1.1**：虽然 2.6.0 构建目标是 Java 25，本机实测用 Java 27 运行本地 jar 可正常布线；保守起见仍建议 Java 25 LTS 或 Docker。
+- 本地 MCP 配置实际形态：`kicad` 走 `node` + `KICAD_MCP_TOOLBOXES=core` + `.venv` Python + `PYTHONPATH=...\KiCad\10.0\bin\Lib\site-packages`（37 tools）；`freerouting` 直接走 `freerouting.exe` 本地 MCP stdio（32 tools）。两者都不依赖云端 API Key。
+
 ### 通用前置
 
-- **KiCad 9.0 或更高版本**，安装时保留自带的 Python 与 `pcbnew` 模块。
+- **KiCad 9.0 或更高版本**；本机实测为 **KiCad 10.0.9**。
 - 验证 KiCad Python（路径换成你的 KiCad 安装目录或直接用 KiCad 自带 Python）：
 
   ```bash
@@ -100,9 +108,9 @@ Freerouting 官方文档还给出了 **KiCad 9/10/11+ 插件**：在 KiCad 的 P
 
 ### 选本地路线还需要
 
-- **Java 25**（FreeRouting 2.6.0 的构建目标；老版本才可能只需 Java 21）。
+- **Java 25+**（FreeRouting 2.6.0 的构建目标；本机实测 Java 27 也可运行；老版本 2.0–2.3 才可能只需 Java 21）。
   或者用 **Docker / Podman** 拉取 `eclipse-temurin:25-jre` 作为运行时回退。
-- **Freerouting 2.6.0 JAR**：从 [Releases](https://github.com/freerouting/freerouting/releases/tag/v2.6.0) 下载 `freerouting-2.6.0.jar`，放到例如 `~/.kicad-mcp/freerouting.jar`，或者用环境变量 `FREEROUTING_JAR` 指定路径。
+- **Freerouting 2.6.0 本地安装**：Windows 安装包会装到 `%LOCALAPPDATA%\freerouting\`，自带启动器 `freerouting.exe` 与 `app\freerouting-executable.jar`；已有本地安装时直接使用它，无需再下载 jar。若单独下载 JAR，可从 [Releases](https://github.com/freerouting/freerouting/releases/tag/v2.6.0) 取 `freerouting-2.6.0.jar`，放到例如 `~/.kicad-mcp/freerouting.jar`，或用环境变量 `FREEROUTING_JAR` 指定路径。
 
 ### 选云端免费路线还需要
 
@@ -148,20 +156,23 @@ macOS 需要用 KiCad 自带 Python 建虚拟环境（`--system-site-packages`�
 
 #### 2. 配置 Freerouting JAR 与 MCP 客户端
 
-把 `freerouting-2.6.0.jar` 放在 `~/.kicad-mcp/freerouting.jar`，或在 MCP 客户端的环境变量里指定 `FREEROUTING_JAR`。
+本机已有本地 FreeRouting 安装时，**不必复制 jar**：把 `FREEROUTING_JAR` 指向 `%LOCALAPPDATA%\freerouting\app\freerouting-executable.jar` 即可（本机实测该 jar 可直接被 `java -jar` 调用）。若没有本地安装，则把下载的 `freerouting-2.6.0.jar` 放到默认位置 `~/.kicad-mcp/freerouting.jar`。
 
-Claude Desktop / 通用 `mcpServers` 配置示例（Windows 路径用双反斜杠或正斜杠）：
+**本机踩到的坑**：KiCAD-MCP-Server 的 `autoroute` 默认只找 `~/.kicad-mcp/freerouting.jar`；如果只在系统里装了 FreeRouting 而没有设置 `FREEROUTING_JAR`，内置 `autoroute` 工具会报找不到 jar，而不是自动复用已安装的 FreeRouting。
+
+Claude Desktop / 通用 `mcpServers` 配置示例（按本机实测结构整理，路径用占位符）：
 
 ```json
 {
   "mcpServers": {
     "kicad": {
       "command": "node",
-      "args": ["C:/Tools/KiCAD-MCP-Server/dist/index.js"],
+      "args": ["D:\\Tools\\KiCAD-MCP-Server\\dist\\index.js"],
       "env": {
-        "FREEROUTING_JAR": "C:/Users/YOU/.kicad-mcp/freerouting.jar",
-        "PYTHONPATH": "C:/Program Files/KiCad/10.0/lib/python3/dist-packages",
         "KICAD_MCP_TOOLBOXES": "core",
+        "KICAD_PYTHON": "D:\\Tools\\KiCAD-MCP-Server\\.venv\\Scripts\\python.exe",
+        "PYTHONPATH": "D:\\Tools\\KiCad\\10.0\\bin\\Lib\\site-packages",
+        "FREEROUTING_JAR": "C:\\Tools\\freerouting\\freerouting-executable.jar",
         "LOG_LEVEL": "info"
       }
     }
@@ -171,8 +182,8 @@ Claude Desktop / 通用 `mcpServers` 配置示例（Windows 路径用双反斜�
 
 说明：
 
-- `PYTHONPATH` 按本机 KiCad 版本和安装位置调整；Windows 也常见 `...\KiCad\10.0\bin\Lib\site-packages`，Linux 一般是 `/usr/lib/kicad/lib/python3/dist-packages`；如果服务器自动探测成功可以省略。
-- `KICAD_MCP_TOOLBOXES=core` 会让客户端只加载 37 个核心工具，而不是一次性加载 264 个工具的 schema；能明显减少上下文占用，做自动布线时够用。需要更多工具时再去掉或换工具箱列表。
+- `FREEROUTING_JAR` 指向你本机实际的 FreeRouting 可执行 jar；Windows 安装版通常在 `%LOCALAPPDATA%\freerouting\app\freerouting-executable.jar`（JSON 中请展开成绝对路径并用双反斜杠）。
+- `KICAD_MCP_TOOLBOXES=core` 会让客户端只加载 37 个核心工具，而不是一次性加载 260+ 个工具的 schema；本机日志确认 `37 of 263 tools visible`，能明显减少上下文占用，做自动布线时够用。需要更多工具时再去掉或换工具箱列表。
 - 只想让 Agent 审查、不让它改设计时，设置 `KICAD_MCP_OPERATING_MODE=readonly`（只读）或 `manufacturing`（只读 + 制造文件导出）。
 - VS Code（GitHub Copilot）可以直接复制仓库 `config/vscode-mcp.example.json` 到项目 `.vscode/mcp.json`；Claude Code 用 `claude mcp add ... -- node /path/to/KiCAD-MCP-Server/dist/index.js` 显式注册（Claude Code 不读 Claude Desktop 的配置）。
 - 配置文件里不要提交到公开仓库，路径也不要发给不可信的第三方。
@@ -235,7 +246,38 @@ docker pull eclipse-temurin:25-jre
 }
 ```
 
-官方特别提醒：`--mcp_server.stdio=true` **必须作为命令行参数传入**（或设置 `FREEROUTING__MCP_SERVER__STDIO=true` 环境变量），只在 `freerouting.json` 里写不生效。本地模式不需要 API Key，但需要 Java 25；防火墙/杀软可能会询问 Java 进程监听本地端口。
+官方特别提醒：`--mcp_server.stdio=true` **必须作为命令行参数传入**（或设置 `FREEROUTING__MCP_SERVER__STDIO=true` 环境变量），只在 `freerouting.json` 里写不生效。本地模式不需要 API Key，但需要 Java 25+；防火墙/杀软可能会询问 Java 进程监听本地端口。
+
+#### B3. 本地 Windows 安装版（`freerouting.exe`）直接作为 MCP（本机实测配置）
+
+如果已经安装了 FreeRouting Windows 版（`%LOCALAPPDATA%\freerouting\freerouting.exe`），可以让 MCP 客户端直接启动这个启动器，不必手动 `java -jar`：
+
+```json
+{
+  "mcpServers": {
+    "freerouting": {
+      "command": "C:\\Tools\\freerouting\\freerouting.exe",
+      "args": [
+        "--api_server.enabled=true",
+        "--api_server.authentication.enabled=false",
+        "--mcp_server.enabled=true",
+        "--mcp_server.authentication.enabled=false",
+        "--mcp_server.stdio=true",
+        "--gui.enabled=false",
+        "--feature_flags.offline_mode=true"
+      ]
+    }
+  }
+}
+```
+
+本机路径按 `%LOCALAPPDATA%\freerouting\freerouting.exe` 展开即可；实测启动日志显示：
+
+- API web server 启动在 `http://127.0.0.1:37864`，MCP server 启动在 `http://127.0.0.1:37964`（JSON-RPC/SSE/WS）；
+- 日志明确警告 `MCP server authentication is DISABLED. Enable it before exposing MCP endpoints to a network.` —— 因此**只在本机使用**，不要把这些端口映射到公网或不可信网络，防火墙保持仅本机访问；
+- 应用内 MCP 面板显示 `freerouting` 提供 32 个工具；`--feature_flags.offline_mode=true` 用于离线场景。
+
+这条路线完全本地、免费、无需 Freerouting API Key；如果只通过 MCP 做布线，这种方式比云端 npx 更适合私有设计。
 
 #### 官方 MCP 工具怎么调用
 
@@ -257,7 +299,42 @@ timeout 设 300 秒，并把 SES 保存到同目录的 Board.ses。
 6. 每 **2–5 秒**轮询 `get_job_details` / 调 `stream_job_logs`，直到 `COMPLETED`、`TIMED_OUT`、`CANCELLED`、`TERMINATED` 或 `INVALID`；
 7. `download_job_output_to_local_file` 或 `download_job_output_file`（返回字段是 **`data`**）取回 SES。
 
-## 四、完整工作流：从 KiCad 到 DSN/SES 再回 KiCad
+## 四、本机实测：最小 DSN → SES → 导回 → DRC
+
+下面不是纸面流程，而是在本机用已安装的 KiCad 10.0.9 + 本地 FreeRouting 2.6.0 做的一次最小闭环演示（只读核实系统、所有文件操作都在临时目录副本中，没有安装或修改系统组件，也没有使用云端 API Key）。
+
+### 实测环境
+
+- **KiCad 10.0.9**（`kicad-cli --version`、`pcbnew.GetBuildVersion()` 均为 `10.0.9`）；
+- **KiCAD-MCP-Server v2.10.0**（`stable` 提交 `069e08b`），`.venv` Python 3.11.18 + `pcbnew` 10.0.9；日志确认 `Warm-up succeeded: pcbnew 10.0.9`、`Toolbox mode: 37 of 263 tools visible`；
+- **FreeRouting v2.6.0** 本地安装（`%LOCALAPPDATA%\freerouting\`，启动器 + `app\freerouting-executable.jar`），MCP 面板显示 32 个工具；
+- **Java 27.0.1.1**（本地 2.6.0 jar 可直接运行）。
+
+### 实测步骤与真实结果
+
+1. **取 KiCad 自带小 demo 板做测试**：复制 KiCad 安装目录下的 `ecc83-pp.kicad_pcb` 到临时目录（15 个封装、33 个焊盘、14 个网络、原有 59 段走线）。用 KiCad 的 Python `pcbnew` 在内存中移除这 59 条 track/过孔（未改动原安装文件），调用 `pcbnew.ExportSpecctraDSN()` 导出 `ecc83.dsn`，返回 `True`，DSN 大小 35,576 字节。
+2. **本地 FreeRouting CLI 自动布线**：用本地安装的 executable jar 在临时目录执行（`-mp 5` 是旧写法，实测日志提示应改用 `--router.autorouter.max_passes=5`）：
+
+   ```powershell
+   java -jar "%LOCALAPPDATA%\freerouting\app\freerouting-executable.jar" `
+     -de ecc83.dsn -do ecc83.ses -mp 5 `
+     --gui.enabled=false --api_server.enabled=false --mcp_server.enabled=false
+   ```
+
+   实测日志：`Freerouting v2.6.0 (build-date: 2026-11-25)` 加载 DSN，识别 14 个未布通项；两轮 pass 后 `final score: 1000.00 (0 unrouted and 0 violations)`，auto-routing stage 用时 0.24 秒，Job 状态 `COMPLETED`，成功保存 `ecc83.ses`（4,676 字节）。全程无网络 API Key。
+
+3. **导回 KiCad**：在同一临时目录用 `pcbnew.LoadBoard()` 打开原 demo 板，调用 `pcbnew.ImportSpecctraSES(board, "ecc83.ses")` 返回 `True`；导入后板上有 33 条走线、0 个过孔（原 demo 的 59 条走线被导入流程替换），保存到临时 `.kicad_pcb`。
+4. **KiCad DRC（关键）**：
+   - 第一次直接跑 `kicad-cli pcb drc`：**25 个 clearance 错误**，都是走线与 GND 填充区（zone）间距不符（提示 `填充区 间距 0.6350 mm; 实际 0.0000 mm`），`unconnected_items` 为 0。也就是说 Freerouting 报的 `0 violations` 并不等于 KiCad DRC 通过。
+   - 用另一份副本加 `--refill-zones --save-board` 重填铜皮后再跑 DRC：**0 个未连接网络、0 个 error**，剩 17 个 warning（15 条是临时副本缺少封装库 `Footprints`，2 条是 demo 原本的丝印贴边警告，不是布线短路/间距错误）。
+
+### 实测结论与边界
+
+- **本地路线确实免费、离线、无需 API Key**：KiCad 10.0.9 + KiCAD-MCP-Server 2.10.0 + 本地 FreeRouting 2.6.0 都可用；`ExportSpecctraDSN` → FreeRouting → `ImportSpecctraSES` → DRC 整条闭环在本机成功。
+- **未实测部分**：没有通过 MCP 客户端（如 Magpie）实际点选调用 `autoroute` 工具本身；本次核实到 MCP 服务进程/日志可启动、工具数正常，以及底层命令链路可跑通，但没有在 Agent 中执行端到端 `autoroute` 调用。云端官方 API MCP 未用 API Key 实测；官方 KiCad GUI 插件未在 PCM 内实测。
+- **必须注意**：本机 KiCAD-MCP-Server 的配置里没有设置 `FREEROUTING_JAR`，而 `~/.kicad-mcp/freerouting.jar` 实际不存在；内置 `autoroute` 工具默认会去该路径找 jar。要用一键 `autoroute`，需把 `FREEROUTING_JAR` 指向本地 FreeRouting 的 `app\freerouting-executable.jar` 或把该 jar 复制到默认路径（本机实测该 jar 可直接 `java -jar` 运行）。直接另起 `freerouting` MCP 服务（本地 exe）则不依赖 `FREEROUTING_JAR`。
+
+## 五、完整工作流：从 KiCad 到 DSN/SES 再回 KiCad
 
 ### 路线 1：KiCAD-MCP-Server 内置 autoroute（一键，本地）
 
@@ -314,14 +391,15 @@ java -jar freerouting.jar -de Board.dsn -do Board.ses
 
 如果不需要 Agent 自动化，官方 FreeRouting KiCad 插件（PCM 安装 / SNAPSHOT zip）更轻：启用 KiCad `Preferences > Plugins > Enable KiCad API`，重启后在 PCB Editor 打开 `Tools > External Plugins > Freerouting`，选参数点 Start Routing；可暂停/继续/保留当前最优/放弃，`Ctrl+Z` 可整体撤销。它走 IPC 直接改板，没有 DSN/SES 中间文件，也无需安装 Java。
 
-## 五、坑点、限制与风险
+## 六、坑点、限制与风险
 
 ### 版本与环境
 
 - **KiCad 版本错位**：KiCAD-MCP-Server 当前支持 KiCad 9/10，且 2027-01-01 起转向 KiCad 11；老项目或 KiCad 8 需按文档检查兼容性并固定 Release。
 - **Python 不是 KiCad 自带的那套**：`ImportError: pcbnew` 是最常见问题。Windows 优先让安装脚本处理，或显式设置 `KICAD_PYTHON` / `PYTHONPATH` 指向 KiCad 安装目录；macOS 必须用 KiCad 自带 Python 建 venv（`--system-site-packages`）。
-- **Java 版本**：照搬旧教程装 Java 21 可能起不来 Freerouting 2.6.0，它按源码配置需要 **Java 25**；要么升级 Java，要么用 Docker/Podman。
-- **Windows 路径**：JSON 里用双反斜杠或正斜杠；`FREEROUTING_JAR` 默认位置 `~/.kicad-mcp/freerouting.jar` 可覆盖。
+- **Java 版本**：照搬旧教程装 Java 21 可能起不来 Freerouting 2.6.0，它按源码配置需要 **Java 25**；本机实测 Java 27 也能运行（建议 Java 25 LTS 或 Docker/Podman）。
+- **Windows 路径**：JSON 里用双反斜杠或正斜杠；`FREEROUTING_JAR` 默认位置 `~/.kicad-mcp/freerouting.jar` 可覆盖；本机 Windows 10 的 KiCad 自带 Python 路径是 `...\KiCad\10.0\bin\Lib\site-packages`（不是 `dist-packages`），且建议显式设置 `KICAD_PYTHON` 指向专用 `.venv\Scripts\python.exe`。
+- **本机实测的两个坑**：① 直接跑 KiCad DRC 时因未重填 GND 铜皮出现 25 个 clearance 错误，`--refill-zones` 后 0 error；② 本机 KiCAD-MCP-Server 未设 `FREEROUTING_JAR`，默认 `~/.kicad-mcp/freerouting.jar` 不存在，直接调 `autoroute` 前要补上。
 - **`--mcp_server.stdio=true` 写错位置**：官方明确说必须放命令行参数或环境变量，放 `freerouting.json` 不生效。
 
 ### DSN/SES 的固有损失
@@ -335,18 +413,19 @@ java -jar freerouting.jar -de Board.dsn -do Board.ses
 
 - **许可证**：Freerouting 和官方 MCP npm 包是 **GPL-3.0-only**；KiCAD-MCP-Server 是 **MIT**；kicad-mcp-pro 是 **AGPL-3.0**；Seeed Studio 项目未声明许可证。二次分发或商用前先确认 GPL/AGPL 义务；本文不构成法律意见。
 - **云端上传**：用官方 npx MCP 或公共 API 时，`.dsn`（以及你上传的 `.kicad_dru` / `.kicad_pro`）会发到 `api.freerouting.app`；不要上传客户或未公开设计。优先用本地 JAR 模式或官方 KiCad 插件。
-- **遥测**：Freerouting 桌面/CLI 默认开启匿名基础遥测（发送版本、系统、层/网络数、耗时等到 `api.freerouting.app`），可加 `--usage_and_diagnostic_data.basic_telemetry=false` 关闭；扩展遥测默认关闭。
+- **遥测**：Freerouting 桌面/CLI 默认开启匿名基础遥测；官方 README 的 `--usage_and_diagnostic_data.basic_telemetry=false` 在本机 v2.6.0 CLI 实测会报 `Unknown settings property`，v2.6.0 的 `freerouting.json` 里有 `usage_and_diagnostic_data.disable_analytics` 字段；更稳妥的是配合本地/离线配置（如本机 MCP 的 `--feature_flags.offline_mode=true`）并在防火墙层限制出站，扩展遥测默认关闭。具体以所用版本源码为准。
 - **API Key 与 Beta**：公共 API 仍标注 beta，接口可能变；Key 申请每周人工审核；不要把 Key 写进仓库或截图。
 - **AI 改文件**：KiCAD-MCP-Server 的免责声明强调不保证生成的设计/制造文件正确，硬件损坏/打样损失自负。务必保留快照、先跑 ERC/DRC、人工复核关键网络和电源；审查场景用 `KICAD_MCP_OPERATING_MODE=readonly`。
-- **工具数量与上下文**：KiCAD-MCP-Server 注册了 264 个工具，所有工具 schema 都会发给客户端，很占上下文；用 `KICAD_MCP_TOOLBOXES=core` 可以降到 37 个核心工具，或按需启用特定 toolbox。官方 MCP 也可以用 `autoroute_board` 单轮工具减少来回调用和 token。
+- **工具数量与上下文**：KiCAD-MCP-Server 注册了 260+ 个工具（README 写 264；本机 v2.10.0 日志显示 263），所有工具 schema 都会发给客户端，很占上下文；用 `KICAD_MCP_TOOLBOXES=core` 可以降到 37 个核心工具（本机日志已确认），或按需启用特定 toolbox。官方 MCP 也可以用 `autoroute_board` 单轮工具减少来回调用和 token。
+- **本地 MCP 端口安全**：本机 `freerouting` 本地 MCP 启动后会开放 `127.0.0.1:37864`（API）与 `127.0.0.1:37964`（MCP），日志明确提示 MCP 认证被禁用；只在本机回环使用，不要做端口转发。KiCAD-MCP-Server 也建议用 `KICAD_MCP_OPERATING_MODE=readonly` 约束审查 Agent。
 - **自动布线不是终点**：v2.6.0 的项目自报基准中仍有约 10% 板子未完全干净或超时；高速、射频、大电流、安规隔离、散热等仍需要人工布局和规则约束。常见做法是先手动锁关键网络/布线，再用 `routeNets` 或 `ignore_net_classes` 只让自动布线处理剩余部分。
 
-## 六、结论：怎么选
+## 七、结论：怎么选
 
-1. **想本地、隐私可控、功能完整**（推荐）：`KiCAD-MCP-Server v2.10.0` + 本地 `freerouting-2.6.0.jar`（Java 25 或 Docker）。Agent 用 `autoroute` 一键完成 DSN→SES→导入，再用 `run_drc`/导出验证；配置成本主要在 KiCad Python 和 Java 环境。
-2. **想快速试用云端布线**：`@freerouting/freerouting-mcp-server` + 申请 API Key，用本机 KiCAD-MCP-Server 负责导出 DSN 和导回 SES；注意设计文件会上传，且有每周审核等待。
-3. **完全不想装 Java、也不想传云端**：等/用官方 FreeRouting KiCad 插件（PCM 或 SNAPSHOT），走 IPC 直接布线；它不提供 MCP，但和 AI 无关时最省事。
-4. 无论哪条路线，都先备份工程、设置好 KiCad 规则、把自动布线当作草稿，最后一定跑 DRC 并人工审查。
+1. **想本地、隐私可控、功能完整**（推荐，且本机已实测走通底层流程）：`KiCAD-MCP-Server v2.10.0` + 本地 `FreeRouting 2.6.0`（Windows 安装版 `%LOCALAPPDATA%\freerouting\`，或 Docker/Java）。本地完全免费、离线、无 API Key：`freerouting` 直接走本地 MCP（32 tools），`kicad` 走 `node dist/index.js` + `KICAD_MCP_TOOLBOXES=core`（37 tools）；要用 KiCAD-MCP-Server 的内置 `autoroute` 记得设 `FREEROUTING_JAR` 指向本地 jar。本机已验证 `ExportSpecctraDSN` → 本地 jar 布线 → `ImportSpecctraSES` → `kicad-cli drc`（重填铜皮后 0 error），Agent 端到端工具调用尚未在本机实测。
+2. **想快速试用云端布线**：`@freerouting/freerouting-mcp-server` + 申请 API Key，用本机 KiCAD-MCP-Server 负责导出 DSN 和导回 SES；注意设计文件会上传，且有每周审核等待（本次未实测云端 API）。
+3. **完全不想装 Java、也不想传云端**：等/用官方 FreeRouting KiCad 插件（PCM 或 SNAPSHOT），走 IPC 直接布线；它不提供 MCP，但和 AI 无关时最省事（本次未在 PCM 实测）。
+4. 无论哪条路线，都先备份工程、设置好 KiCad 规则、把自动布线当作草稿，最后一定重填铜皮并跑 DRC 再人工审查；本机实测 Freerouting 返回 `0 violations` 时，KiCad DRC 仍查出 25 个与 GND 填充区相关的 clearance 错误，重填后才是 0 error。
 
 ## 参考来源
 
