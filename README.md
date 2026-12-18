@@ -20,12 +20,14 @@ Seawave 是一个个人文章分享博客，记录 AI 工具、创作流程与�
 - `src/i18n/lang/zh-CN.ts`：中文界面文案
 - `src/components/Datetime.astro`：中文日期格式（`YYYY年M月D日`）
 - `src/pages/index.astro`：首页标题与中文简介
+- `src/utils/og-image.ts`、`src/pages/og.png.ts`、`src/pages/og/about.png.ts`、`src/pages/posts/[...slug]/index.png.ts`：构建期用 satori + sharp 和本地 Noto Sans SC 字体生成中文分享封面（首页/关于页/每篇文章）
 - `src/content/posts/` 与 `src/content/pages/about.md`：本站文章与关于页
-- `public/`：站点图标、头像、分享图与文章配图
+- `src/assets/fonts/`：自托管 Noto Sans SC（Regular/Bold，OFL-1.1 见 `OFL.txt`）
+- `public/`：站点图标、头像、静态兜底分享图与文章配图
 
 主题自带功能：响应式布局、亮 / 暗色模式及手动切换、Pagefind 站内搜索、标签与归档、文章目录（TOC）、上一篇/下一篇、RSS、Sitemap、代码高亮与复制、图片灯箱等。
 
-> 动态生成的 OG 图片已关闭（中文标题需要额外 CJK 字体且会增加构建复杂度），统一使用 `public/default-og.jpg` 作为分享封面；可按需在配置中重新开启 `dynamicOgImage`。
+> 分享封面在构建期动态生成：`/og.png`（首页）、`/og/about.png`（关于页）、每篇文章 `/posts/<slug>/index.png`，均以文章/页面标题和摘要渲染中文，自动跟随标题；`public/default-og.jpg` 保留作静态兜底。中文字体使用仓库内自托管的 [Noto Sans SC](https://github.com/notofonts/noto-cjk)（SIL Open Font License 1.1，见 `src/assets/fonts/OFL.txt`），构建不依赖外部字体下载。
 
 ## 新增一篇文章
 
@@ -86,9 +88,10 @@ pnpm preview       # 预览构建结果
 ├── astro.config.ts                # Astro 配置（i18n、字体、Markdown）
 ├── public/
 │   ├── favicon.svg / avatar.svg   # 站点图标与头像
-│   ├── default-og.jpg             # 默认分享封面
+│   ├── default-og.jpg             # 默认分享封面（静态兜底）
 │   └── images/                    # 文章配图
 └── src/
+    ├── assets/fonts/              # 自托管 Noto Sans SC（OFL-1.1）
     ├── i18n/lang/zh-CN.ts         # 中文界面文案
     ├── content/
     │   ├── posts/                 # 文章（Markdown / MDX）

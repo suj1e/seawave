@@ -7,7 +7,7 @@ export default defineAstroPaperConfig({
     description: "在潮汐之间，记录技术与想法。",
     author: "Seawave",
     profile: "https://github.com/suj1e/seawave",
-    ogImage: "default-og.jpg",
+    ogImage: "og.png",
     lang: "zh-CN",
     timezone: "Asia/Shanghai",
     dir: "ltr",
@@ -18,7 +18,7 @@ export default defineAstroPaperConfig({
   },
   features: {
     lightAndDarkMode: true,
-    dynamicOgImage: false,
+    dynamicOgImage: true,
     showArchives: true,
     showBackButton: true,
     editPost: { enabled: false },
