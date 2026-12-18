@@ -1,0 +1,16 @@
+{
+  "name": "seawave",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Seawave - 个人文章分享站点",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "astro": "^7.5.2"
+  }
+}
