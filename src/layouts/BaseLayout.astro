@@ -6,7 +6,7 @@ interface Props {
   description?: string;
 }
 
-const { title, description = 'Seawave — 个人文章分享' } = Astro.props;
+const { title, description = 'Seawave — 在潮汐之间，记录技术与想法' } = Astro.props;
 const fullTitle = title ? `${title} · Seawave` : 'Seawave · 个人文章分享';
 ---
 
@@ -17,26 +17,85 @@ const fullTitle = title ? `${title} · Seawave` : 'Seawave · 个人文章分享
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="generator" content={Astro.generator} />
     <meta name="description" content={description} />
+    <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a1218" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{fullTitle}</title>
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('seawave-theme');
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.dataset.theme = saved;
+          }
+        } catch {}
+      })();
+    </script>
   </head>
   <body>
+    <div class="page-progress" aria-hidden="true"></div>
     <header class="site-header">
       <div class="container header-inner">
-        <a class="site-title" href="/">Seawave</a>
-        <nav class="site-nav">
+        <a class="brand" href="/" aria-label="Seawave 首页">
+          <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="currentColor" opacity="0.1" />
+            <path d="M5 18.5c2.4 0 2.4-2 4.8-2s2.4 2 4.8 2 2.4-2 4.8-2 2.4 2 4.8 2 2.4-2 4.8-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <path d="M5 23.5c2.4 0 2.4-2 4.8-2s2.4 2 4.8 2 2.4-2 4.8-2 2.4 2 4.8 2 2.4-2 4.8-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.45" />
+            <circle cx="22" cy="11" r="2.2" fill="currentColor" opacity="0.7" />
+          </svg>
+          <span class="brand-name">Seawave</span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
           <a href="/">文章</a>
           <a href="/about/">关于</a>
         </nav>
+        <button class="theme-toggle" type="button" aria-label="切换深浅色主题" title="切换深浅色主题">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.8" />
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          </svg>
+        </button>
       </div>
     </header>
     <main class="container">
       <slot />
     </main>
     <footer class="site-footer">
-      <div class="container">
-        © {new Date().getFullYear()} Seawave · <a href="https://github.com/suj1e/seawave">GitHub</a>
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <span class="brand-name">Seawave</span>
+          <p>在潮汐之间，记录技术与想法。</p>
+        </div>
+        <div class="footer-links">
+          <a href="/about/">关于</a>
+          <a href="https://github.com/suj1e/seawave" rel="noopener">GitHub</a>
+        </div>
+      </div>
+      <div class="container footer-copy">
+        <span>© {new Date().getFullYear()} Seawave</span>
+        <span class="footer-dot">·</span>
+        <span>Built with Astro</span>
       </div>
     </footer>
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        const btn = document.querySelector('.theme-toggle');
+        if (!btn) return;
+        const current = () =>
+          root.dataset.theme ||
+          (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        btn.addEventListener('click', () => {
+          const next = current() === 'dark' ? 'light' : 'dark';
+          root.dataset.theme = next;
+          try {
+            localStorage.setItem('seawave-theme', next);
+          } catch {}
+        });
+      })();
+    </script>
   </body>
 </html>
