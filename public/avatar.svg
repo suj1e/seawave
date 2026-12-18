@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" fill="none">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="800" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0b4f6c"/>
+      <stop offset="0.55" stop-color="#0e7c99"/>
+      <stop offset="1" stop-color="#63c7d8"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(560 220) rotate(90) scale(180)">
+      <stop stop-color="#ffe6b8" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffe6b8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#sea)"/>
+  <circle cx="560" cy="220" r="180" fill="url(#sun)"/>
+  <circle cx="560" cy="220" r="62" fill="#fff3d6" opacity="0.92"/>
+  <path d="M-40 470c90 0 90-70 180-70s90 70 180 70 90-70 180-70 90 70 180 70 90-70 180-70 90 70 180 70" stroke="#f4fbfd" stroke-width="26" stroke-linecap="round" opacity="0.95"/>
+  <path d="M-40 570c90 0 90-70 180-70s90 70 180 70 90-70 180-70 90 70 180 70 90-70 180-70 90 70 180 70" stroke="#f4fbfd" stroke-width="26" stroke-linecap="round" opacity="0.55"/>
+  <path d="M-40 670c90 0 90-70 180-70s90 70 180 70 90-70 180-70 90 70 180 70 90-70 180-70 90 70 180 70" stroke="#f4fbfd" stroke-width="22" stroke-linecap="round" opacity="0.28"/>
+</svg>

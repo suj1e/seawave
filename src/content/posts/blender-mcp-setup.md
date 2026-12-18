@@ -1,9 +1,13 @@
 ---
 title: Blender MCP 配置指南：从扩展安装到 Agent 连通
-date: 2026-12-18T11:30:00+08:00
+published: 2026-12-18T11:30:00+08:00
 description: 在 Windows 上把 Blender 接入 MCP：安装 Blender Lab 扩展、启动桥接、配置 Magpie/herdr 的 stdio 入口，以及实测中值得提前知道的坑。
 tags:
   - AI
+  - Blender
+  - MCP
+category: AI
+draft: false
 ---
 
 让 AI Agent 直接操作 Blender 并不复杂，但也绝不是装个包就完事：Blender 内要装扩展并启动桥接服务，MCP 客户端要配好 stdio 入口，两者通过本机端口握手。本文按「安装扩展 → 启动桥接 → 配置 MCP → 验证连通」的顺序整理，测试环境为 Windows、Blender 5.3.1、Blender Lab MCP 扩展 v1.0.3、`blender-mcp` 服务 v1.0.3，命令和路径可按自己的机器替换。
